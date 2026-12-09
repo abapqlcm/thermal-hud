@@ -17,6 +17,8 @@ data class HudState(
     val pkg: String = "",
     val layer: String = "",
     val zone: String = "",
+    val focus: String = "",
+    val err: String = "",
     val fpsHist: FloatArray = FloatArray(0),
     val cpuHist: FloatArray = FloatArray(0),
     val batHist: FloatArray = FloatArray(0),
@@ -31,7 +33,12 @@ object HudRepository {
     private var thread: HandlerThread? = null
     private var handler: Handler? = null
     private lateinit var app: Context
-    private val local by lazy { ThermalReader(null) }
+    private val thermal by lazy { ThermalReader(ShizukuBridge.runner) }
+    private val fpsProbe by lazy { FpsProbe(ShizukuBridge.runner, app.packageName) }
+
+    /** Last foreground package that is not this app (target for diagnostics). */
+    @Volatile var lastForeignPkg: String = ""
+        private set
     private var running = false
     private var lastPkg = ""
 
@@ -87,6 +94,13 @@ object HudRepository {
         while (q.size > HIST) q.removeFirst()
     }
 
+    private var crash: String? = null
+
+    private fun errs(stage: String, t: Throwable) {
+        crash = "${FpsProbe.stamp()} $stage crashed: ${t.javaClass.simpleName}: ${t.message}"
+        android.util.Log.w("ThermalHUD", "sample $stage", t)
+    }
+
     private fun sampleOnce() {
         val bat = batteryTemp()
         val pm = app.getSystemService(PowerManager::class.java)
@@ -97,35 +111,38 @@ object HudRepository {
         var pkg = ""
         var layer = ""
         var zone = ""
+        var focus = ""
+        var err = ""
         var shz = false
         if (interactive) {
             if (ShizukuBridge.shell == null) ShizukuBridgeRefresher.maybeRefresh()
-            val s = ShizukuBridge.sample()
-            if (s != null) {
+            if (ShizukuBridge.shell != null) {
                 shz = true
-                for (line in s.lines()) {
-                    val i = line.indexOf('=')
-                    if (i <= 0) continue
-                    val k = line.substring(0, i)
-                    val v = line.substring(i + 1)
-                    when (k) {
-                        "cpu" -> cpu = v.toDoubleOrNull()
-                        "fps" -> fps = v.toDoubleOrNull()
-                        "src" -> src = v
-                        "pkg" -> pkg = v
-                        "layer" -> layer = v
-                        "zone" -> zone = v
-                    }
+                try {
+                    cpu = thermal.cpuTemp()
+                    zone = thermal.lastZone
+                } catch (t: Throwable) {
+                    errs("cpu", t)
                 }
+                try {
+                    fps = fpsProbe.sample()
+                    src = fpsProbe.method
+                    pkg = fpsProbe.pkg ?: ""
+                    layer = if (src == "layer") fpsProbe.layer ?: "" else ""
+                    focus = fpsProbe.focus ?: ""
+                } catch (t: Throwable) {
+                    errs("fps", t)
+                }
+                err = listOfNotNull(crash, fpsProbe.lastError, thermal.lastError).joinToString("\n")
             } else {
-                // Fallback without Shizuku: direct read (often denied by SELinux on Android 14).
-                cpu = local.cpuTemp()
-                zone = local.lastZone
+                err = "Shizuku shell not connected"
             }
             push(fpsH, fps); push(cpuH, cpu); push(batH, bat)
         }
+        if (pkg.isNotEmpty() && pkg != app.packageName) lastForeignPkg = pkg
         state.value = HudState(
             fps = fps, cpu = cpu, bat = bat, fpsSrc = src, pkg = pkg, layer = layer, zone = zone,
+            focus = focus, err = err,
             fpsHist = fpsH.toFloatArray(), cpuHist = cpuH.toFloatArray(), batHist = batH.toFloatArray(),
             shizuku = shz, stamp = System.currentTimeMillis(),
         )

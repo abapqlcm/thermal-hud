@@ -100,5 +100,28 @@ object ShizukuBridge {
 
     fun exec(cmd: String): String? = try { shell?.exec(cmd) } catch (_: Throwable) { null }
 
-    fun sample(): String? = try { shell?.sample() } catch (_: Throwable) { null }
+    /** Sampling shell, with timeout and error reporting. */
+    fun execT(cmd: String, timeoutMs: Long): ShellResult {
+        val s = shell ?: return ShellResult("", "Shizuku shell not connected")
+        return try {
+            ShellResult.decode(s.execT(cmd, timeoutMs))
+        } catch (t: Throwable) {
+            ShellResult("", "binder: ${t.javaClass.simpleName}: ${t.message}")
+        }
+    }
+
+    /** Auxiliary shell (diagnostics), with timeout and error reporting. */
+    fun execAux(cmd: String, timeoutMs: Long): ShellResult {
+        val s = shell ?: return ShellResult("", "Shizuku shell not connected")
+        return try {
+            ShellResult.decode(s.execAux(cmd, timeoutMs))
+        } catch (t: Throwable) {
+            ShellResult("", "binder: ${t.javaClass.simpleName}: ${t.message}")
+        }
+    }
+
+    /** ShellRunner over the sampling shell. */
+    val runner = object : ShellRunner {
+        override fun run(cmd: String, timeoutMs: Long): ShellResult = execT(cmd, timeoutMs)
+    }
 }

@@ -13,6 +13,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -101,6 +102,7 @@ class MainActivity : ComponentActivity() {
                 Spacer(Modifier.height(8.dp))
                 val method = when (st.fpsSrc) {
                     "layer" -> "FPS: SurfaceFlinger present timestamps of ${st.pkg}"
+                    "gfxinfo" -> "FPS: HWUI frames completed by ${st.pkg} (gfxinfo framestats)"
                     "display" -> "FPS: SurfaceFlinger display frame counter (all presented frames)"
                     else -> if (HudService.running) "FPS: no real measurement available (shows --)" else "Start the overlay to sample"
                 }
@@ -180,6 +182,8 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            DiagnosticsCard(st)
+
             // Thermal unlock
             Card {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -217,6 +221,88 @@ class MainActivity : ComponentActivity() {
                     Text(log, color = Color(0xFF7C8096), fontSize = 10.sp, lineHeight = 13.sp)
                 }
             }
+        }
+    }
+
+    @Composable
+    private fun DiagnosticsCard(st: HudState) {
+        var report by remember { mutableStateOf("") }
+        var running by remember { mutableStateOf(false) }
+        Card {
+            Text("Diagnostics", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            Spacer(Modifier.height(6.dp))
+            val src = when (st.fpsSrc) {
+                "layer" -> "SurfaceFlinger layer latency"
+                "gfxinfo" -> "gfxinfo framestats"
+                "display" -> "display page-flip counter"
+                else -> "none"
+            }
+            DiagLine("FPS source", src)
+            DiagLine("Foreground", st.pkg.ifEmpty { "-" })
+            DiagLine("Layer", st.layer.ifEmpty { "-" })
+            DiagLine("CPU zone", st.zone.ifEmpty { "-" })
+            DiagLine("Last error", st.err.ifEmpty { "none" })
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Btn(if (running) "Running…" else "Run diagnostics", Green) {
+                    if (running) return@Btn
+                    running = true
+                    report = ""
+                    val self = packageName
+                    Thread({
+                        val r = try { Diagnostics.run(self) } catch (t: Throwable) { "Diagnostics failed: $t" }
+                        runOnUiThread { report = r; running = false }
+                    }, "hud-diag").start()
+                }
+            }
+            if (report.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Btn("Copy") {
+                        val cm = getSystemService(android.content.ClipboardManager::class.java)
+                        cm?.setPrimaryClip(android.content.ClipData.newPlainText("Thermal HUD diagnostics", report))
+                        android.widget.Toast.makeText(this@MainActivity, "Copied", android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                    Btn("Share") {
+                        val i = Intent(Intent.ACTION_SEND).setType("text/plain")
+                            .putExtra(Intent.EXTRA_SUBJECT, "Thermal HUD diagnostics")
+                            .putExtra(Intent.EXTRA_TEXT, report)
+                        startActivity(Intent.createChooser(i, "Share diagnostics"))
+                    }
+                }
+            }
+            if (!running && report.isEmpty()) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "Open the game or app you want to measure first, then come back and run diagnostics.",
+                    color = Muted, fontSize = 11.sp
+                )
+            }
+            if (report.isNotEmpty()) {
+                Spacer(Modifier.height(10.dp))
+                Box(
+                    Modifier.fillMaxWidth().heightIn(max = 380.dp).clip(RoundedCornerShape(12.dp))
+                        .background(Color(0xFF07080D)).border(1.dp, Stroke, RoundedCornerShape(12.dp))
+                        .verticalScroll(rememberScrollState())
+                        .horizontalScroll(rememberScrollState())
+                        .padding(10.dp)
+                ) {
+                    androidx.compose.foundation.text.selection.SelectionContainer {
+                        Text(
+                            report, color = Color(0xFFD6D9E6), fontSize = 10.sp, lineHeight = 13.sp,
+                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, softWrap = false
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun DiagLine(k: String, v: String) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+            Text(k, color = Muted, fontSize = 11.sp, modifier = Modifier.width(84.dp))
+            Text(v, color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, modifier = Modifier.weight(1f))
         }
     }
 
