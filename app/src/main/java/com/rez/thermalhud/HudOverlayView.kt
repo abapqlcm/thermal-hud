@@ -81,8 +81,8 @@ class HudOverlayView(
 
     private fun applyScale() {
         border.strokeWidth = max(1f, d(1f))
-        label.textSize = sp(11.5f)
-        value.textSize = sp(17f)
+        label.textSize = sp(11f)
+        value.textSize = sp(16f)
         big.textSize = sp(30f)
         unit.textSize = sp(13f)
         header.textSize = sp(11f)
@@ -104,16 +104,16 @@ class HudOverlayView(
 
     // ------------------------------------------------------------------ measure
 
-    private val padH get() = d(16f)
-    private val itemGap get() = d(18f)
-    private val dotR get() = d(4f)
+    private val padH get() = d(14f)
+    private val itemGap get() = d(13f)
+    private val dotR get() = d(3.5f)
 
     private fun compactSize(): Pair<Int, Int> {
         val slotFps = max(value.measureText("188"), value.measureText(fpsText()))
         val slotT = value.measureText("88°")
         val lw = label.measureText("FPS") + label.measureText("CPU") + label.measureText("BAT")
-        val w = padH * 2 + 3 * (dotR * 2 + d(7f) + d(6f)) + lw + slotFps + 2 * slotT + 2 * itemGap
-        return Pair(w.roundToInt(), d(40f).roundToInt())
+        val w = padH * 2 + 3 * (dotR * 2 + d(6f) + d(5f)) + lw + slotFps + 2 * slotT + 2 * itemGap
+        return Pair(w.roundToInt(), d(36f).roundToInt())
     }
 
     private val cardW get() = d(250f)
@@ -157,9 +157,9 @@ class HudOverlayView(
         fun item(color: Int, l: String, v: String, slot: Float) {
             dot.color = color
             c.drawCircle(x + dotR, cy, dotR, dot)
-            x += dotR * 2 + d(7f)
+            x += dotR * 2 + d(6f)
             c.drawText(l, x, lbase, label)
-            x += label.measureText(l) + d(6f)
+            x += label.measureText(l) + d(5f)
             c.drawText(v, x, base, value)
             x += slot + itemGap
         }
@@ -220,7 +220,7 @@ class HudOverlayView(
             rect.set(left, by, left + (right - left) * frac.coerceIn(0.02f, 1f), by + bh)
             c.drawRoundRect(rect, bh / 2, bh / 2, bar)
         }
-        label.textSize = sp(11.5f)
+        label.textSize = sp(11f)
     }
 
     private fun spark(c: Canvas, x0: Float, x1: Float, y0: Float, y1: Float, hist: FloatArray, color: Int, minRange: Float) {
