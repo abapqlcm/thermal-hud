@@ -1,0 +1,44 @@
+name: Build APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Build debug + unsigned release
+        run: gradle --no-daemon --stacktrace assembleDebug assembleRelease
+      - name: Sign release (if secrets are set)
+        env:
+          KS_B64: ${{ secrets.HUD_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.HUD_KEYSTORE_PASSWORD }}
+        run: |
+          mkdir -p out
+          cp app/build/outputs/apk/debug/app-debug.apk out/thermal-hud-debug.apk
+          cp app/build/outputs/apk/release/app-release-unsigned.apk out/thermal-hud-release-unsigned.apk
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > ks.jks
+            BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+            $BT/apksigner sign --ks ks.jks --ks-pass env:KS_PASS --out out/thermal-hud.apk out/thermal-hud-release-unsigned.apk
+            rm ks.jks
+          fi
+          ls -la out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: thermal-hud-apk
+          path: out/*.apk
