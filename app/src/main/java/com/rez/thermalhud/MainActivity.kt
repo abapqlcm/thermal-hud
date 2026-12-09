@@ -43,6 +43,19 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent { MaterialTheme(colorScheme = darkColorScheme(background = Bg)) { Screen() } }
+        handleIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleIntent(intent)
+    }
+
+    /** `am start ... --ez show_overlay true` starts the overlay (used by the CI screenshot job). */
+    private fun handleIntent(i: Intent?) {
+        if (i?.getBooleanExtra("show_overlay", false) == true && Settings.canDrawOverlays(this)) {
+            HudService.send(this, HudService.ACTION_SHOW)
+        }
     }
 
     override fun onResume() {
